@@ -1,0 +1,210 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+
+:root {
+  --fti-sidebar: #021a3b;
+  --fti-dark: #052b60;
+  --fti-bg: #f5f7fb;
+  --fti-bg-subtle: #edf3ff;
+  --fti-paper: #ffffff;
+  --fti-blue: #0052cc;
+  --fti-blue-hover: #00337c;
+  --fti-blue-light: #eef4fc;
+  --fti-blue-border: rgba(0, 64, 154, 0.2);
+  --fti-red: #a70101;
+  --fti-red-hover: #8e0000;
+  --fti-red-light: #fdf2f2;
+  --fti-red-border: rgba(167, 1, 1, 0.2);
+  --fti-ink: #102542;
+  --fti-muted: #64748b;
+  --fti-subtle: #94a3b8;
+  --fti-line: #e2e8f0;
+  --fti-green: #15803d;
+  --fti-green-bg: #ecfdf5;
+  --fti-amber: #b45309;
+  --fti-amber-bg: #fffbeb;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  background-color: var(--fti-bg);
+  color: var(--fti-ink);
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}
+
+.fti-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 10px;
+  font-weight: 600;
+  font-size: 14px;
+  padding: 10px 16px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.fti-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.fti-btn-primary {
+  background-color: var(--fti-blue);
+  color: #ffffff;
+}
+
+.fti-btn-primary:hover:not(:disabled) {
+  background-color: var(--fti-blue-hover);
+}
+
+.fti-btn-brand {
+  background-color: var(--fti-red);
+  color: #ffffff;
+}
+
+.fti-btn-brand:hover:not(:disabled) {
+  background-color: var(--fti-red-hover);
+}
+
+.fti-btn-secondary {
+  background-color: var(--fti-paper);
+  color: var(--fti-ink);
+  border-color: var(--fti-line);
+}
+
+.fti-btn-secondary:hover:not(:disabled) {
+  background-color: var(--fti-bg-subtle);
+  border-color: var(--fti-blue-border);
+}
+
+.fti-card {
+  background: var(--fti-paper);
+  border: 1px solid var(--fti-line);
+  border-radius: 14px;
+  padding: 20px;
+  box-shadow: 0 2px 8px rgba(2, 26, 59, 0.04);
+}
+
+.fti-input {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--fti-line);
+  background: #ffffff;
+  color: var(--fti-ink);
+  font-size: 14px;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.fti-input:focus {
+  border-color: var(--fti-blue);
+  box-shadow: 0 0 0 3px rgba(0, 82, 204, 0.12);
+}
+
+.fti-label {
+  display: block;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--fti-ink);
+  margin-bottom: 6px;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.fti-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.fti-badge-blue {
+  background: var(--fti-blue-light);
+  color: var(--fti-blue);
+  border: 1px solid var(--fti-blue-border);
+}
+
+.fti-badge-green {
+  background: var(--fti-green-bg);
+  color: var(--fti-green);
+}
+
+.fti-badge-red {
+  background: var(--fti-red-light);
+  color: var(--fti-red);
+}
+
+.fti-badge-amber {
+  background: var(--fti-amber-bg);
+  color: var(--fti-amber);
+}
+
+.fti-mobile-bottom-nav {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .fti-desktop-nav {
+    display: none !important;
+  }
+
+  .fti-main-content {
+    padding-bottom: 88px !important;
+  }
+
+  .fti-mobile-bottom-nav {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    z-index: 30;
+    background: var(--fti-sidebar);
+    border-top: 2px solid var(--fti-red);
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
+    box-shadow: 0 -4px 16px rgba(2, 26, 59, 0.18);
+  }
+
+  .fti-mobile-tab {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    padding: 6px 4px;
+    border: none;
+    border-radius: 9px;
+    background: transparent;
+    color: #b8cbe4;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    position: relative;
+  }
+
+  .fti-mobile-tab.active {
+    background: rgba(0, 82, 204, 0.35);
+    color: #ffffff;
+  }
+}
