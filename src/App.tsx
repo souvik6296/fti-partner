@@ -1,32 +1,41 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  AlertTriangle,
   Bell,
-  Building2,
-  Edit3,
+  Box,
+  CheckCircle2,
+  Clock,
+  FileSpreadsheet,
+  Home,
+  Layers,
   LogOut,
-  MapPin,
   Package,
-  Phone,
-  Search,
-  Trash2,
-  UserCircle2,
+  Plus,
+  ShoppingCart,
+  User,
 } from 'lucide-react';
 import { supabase } from './lib/supabase';
 import { partnerApi } from './lib/api';
 import type { PartnerListing } from './lib/types';
 import { AuthView } from './components/AuthView';
 import { ListingFormSection } from './components/ListingFormSection';
-import { BulkExcelUploadSection } from './components/BulkExcelUploadSection';
+import { InventorySection } from './components/InventorySection';
 import { ForwardedOrdersSection } from './components/ForwardedOrdersSection';
 import { ProfileSection } from './components/ProfileSection';
 
+type ActiveTab = 'dashboard' | 'inventory' | 'orders' | 'profile';
+type InventoryFilter = 'all' | 'in_stock' | 'low_stock';
+
+const LOW_STOCK_THRESHOLD = 1000;
+
 export function App() {
   const queryClient = useQueryClient();
-  const [activeTab, setActiveTab] = useState<'inventory' | 'orders' | 'profile'>('inventory');
-  const [search, setSearch] = useState('');
+  const [activeTab, setActiveTab] = useState<ActiveTab>('dashboard');
+  const [inventoryFilter, setInventoryFilter] = useState<InventoryFilter>('all');
+  const [showAddForm, setShowAddForm] = useState(false);
+  const [showBulkUpload, setShowBulkUpload] = useState(false);
   const [editingItem, setEditingItem] = useState<PartnerListing | null>(null);
-  const [actionError, setActionError] = useState('');
 
   const sessionQuery = useQuery({
     queryKey: ['session'],
@@ -49,6 +58,8 @@ export function App() {
     identityQuery.data?.businesses.find((b) => b.verification_status === 'verified') ??
     identityQuery.data?.businesses[0] ??
     null;
+
+  const isVerified = business?.verification_status === 'verified';
 
   const listingsQuery = useQuery({
     queryKey: ['partner-listings', session?.user.id],
@@ -139,35 +150,28 @@ export function App() {
   }
 
   const listings = listingsQuery.data ?? [];
-  const activeListings = listings.filter((l) => l.status === 'submitted' && Number(l.quantity) > 0);
-  const filteredListings = listings.filter((item) => {
-    const q = search.trim().toLowerCase();
-    if (!q) return true;
-    return [
-      item.material,
-      item.grade,
-      item.specification,
-      item.fastener_details?.standard,
-      item.fastener_details?.finish,
-    ]
-      .filter(Boolean)
-      .join(' ')
-      .toLowerCase()
-      .includes(q);
-  });
+  const lowStockListings = listings.filter((l) => Number(l.quantity) < LOW_STOCK_THRESHOLD);
+  const totalActiveUnits = listings.reduce((sum, l) => sum + (Number(l.quantity) || 0), 0);
 
   const forwardedOrders = ordersQuery.data ?? [];
-  const unreadCount = forwardedOrders.filter((o) => o.status === 'sent').length;
+  const pendingOrdersCount = forwardedOrders.filter(
+    (o) => o.status === 'sent' || o.status === 'viewed',
+  ).length;
+
+  const defaultLocation = [
+    business.city || business.addresses?.[0]?.city,
+    business.state || business.addresses?.[0]?.state,
+  ]
+    .filter(Boolean)
+    .join(', ');
 
   async function handleWithdraw(item: PartnerListing) {
-    setActionError('');
-    try {
-      await partnerApi.transitionListing(item.id, item.version, 'withdraw');
-      if (editingItem?.id === item.id) setEditingItem(null);
-      void queryClient.invalidateQueries({ queryKey: ['partner-listings'] });
-    } catch (err) {
-      setActionError(err instanceof Error ? err.message : 'Unable to remove listing.');
+    await partnerApi.transitionListing(item.id, item.version, 'withdraw');
+    if (editingItem?.id === item.id) {
+      setEditingItem(null);
+      setShowAddForm(false);
     }
+    void queryClient.invalidateQueries({ queryKey: ['partner-listings'] });
   }
 
   async function handleSignOut() {
@@ -175,209 +179,546 @@ export function App() {
     queryClient.clear();
   }
 
+  function openAddInventory() {
+    if (!isVerified) return;
+    setEditingItem(null);
+    setShowBulkUpload(false);
+    setShowAddForm(true);
+    setActiveTab('inventory');
+  }
+
   return (
     <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', background: 'var(--fti-bg)' }}>
-      {/* Top FTI Midnight Header */}
+      {/* Top Navy Header */}
       <header
         style={{
           background: 'var(--fti-sidebar)',
           color: '#FFFFFF',
-          borderBottom: '3px solid var(--fti-red)',
           position: 'sticky',
           top: 0,
           zIndex: 20,
+          boxShadow: '0 2px 10px rgba(11, 34, 65, 0.16)',
         }}
       >
         <div
           style={{
-            maxWidth: 1200,
+            maxWidth: 1080,
             margin: '0 auto',
-            padding: '12px 20px',
+            padding: '12px 18px',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            flexWrap: 'wrap',
             gap: 12,
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <div
+            onClick={() => {
+              setActiveTab('dashboard');
+              setShowAddForm(false);
+            }}
+            style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer' }}
+          >
             <img
               src="/logo-transparent.webp"
               alt="FTI Logo"
-              style={{ width: 40, height: 40, objectFit: 'contain', background: '#fff', borderRadius: 9, padding: 3 }}
+              style={{ width: 34, height: 34, objectFit: 'contain', background: '#fff', borderRadius: 8, padding: 2 }}
             />
-            <div>
-              <div style={{ fontSize: 16, fontWeight: 800, letterSpacing: '-0.01em' }}>
-                FTI Partner Portal
-              </div>
-              <div style={{ fontSize: 11.5, color: '#B8CBE4' }}>
-                Fastener Supplier &amp; Stockist Network
-              </div>
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
+              <span style={{ fontSize: 18, fontWeight: 800, letterSpacing: '-0.02em' }}>FTI</span>
+              <span style={{ fontSize: 13, fontWeight: 500, color: '#CBD5E1' }}>Partner Portal</span>
             </div>
           </div>
 
-          <nav className="fti-desktop-nav" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              onClick={() => setActiveTab('inventory')}
-              className="fti-btn"
-              style={{
-                background: activeTab === 'inventory' ? 'var(--fti-blue)' : 'rgba(255,255,255,0.08)',
-                color: '#FFFFFF',
-              }}
-            >
-              <Package size={16} />
-              My Fastener Inventory
-            </button>
+          {/* Desktop Navigation */}
+          <nav className="fti-desktop-nav" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            {(
+              [
+                { id: 'dashboard', label: 'Dashboard', icon: Home },
+                { id: 'inventory', label: 'Inventory', icon: Box },
+                { id: 'orders', label: 'Orders', icon: ShoppingCart, badge: pendingOrdersCount },
+                { id: 'profile', label: 'Profile', icon: User },
+              ] as const
+            ).map((nav) => {
+              const Icon = nav.icon;
+              const isActive = activeTab === nav.id;
+              return (
+                <button
+                  key={nav.id}
+                  type="button"
+                  onClick={() => {
+                    setActiveTab(nav.id);
+                    if (nav.id !== 'inventory') setShowAddForm(false);
+                  }}
+                  className="fti-btn"
+                  style={{
+                    padding: '8px 13px',
+                    fontSize: 13,
+                    background: isActive ? 'var(--fti-blue)' : 'rgba(255,255,255,0.08)',
+                    color: '#FFFFFF',
+                  }}
+                >
+                  <Icon size={15} />
+                  {nav.label}
+                  {'badge' in nav && nav.badge > 0 && (
+                    <span
+                      style={{
+                        background: 'var(--fti-red)',
+                        color: '#fff',
+                        borderRadius: 999,
+                        padding: '1px 6px',
+                        fontSize: 11,
+                        fontWeight: 800,
+                      }}
+                    >
+                      {nav.badge}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+
+          {/* Right Notification Bell + Sign Out */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <button
               type="button"
               onClick={() => setActiveTab('orders')}
-              className="fti-btn"
+              aria-label="Order Notifications"
               style={{
-                background: activeTab === 'orders' ? 'var(--fti-blue)' : 'rgba(255,255,255,0.08)',
+                position: 'relative',
+                background: 'rgba(255,255,255,0.1)',
+                border: 'none',
+                borderRadius: 9,
+                width: 36,
+                height: 36,
+                display: 'grid',
+                placeItems: 'center',
                 color: '#FFFFFF',
+                cursor: 'pointer',
               }}
             >
-              <Bell size={16} />
-              Orders &amp; Notifications
-              {unreadCount > 0 && (
+              <Bell size={18} />
+              {pendingOrdersCount > 0 && (
                 <span
                   style={{
-                    background: 'var(--fti-red)',
-                    color: '#fff',
-                    borderRadius: 999,
-                    padding: '2px 7px',
-                    fontSize: 11,
-                    fontWeight: 800,
+                    position: 'absolute',
+                    top: 4,
+                    right: 5,
+                    width: 8,
+                    height: 8,
+                    borderRadius: '50%',
+                    background: '#EF4444',
                   }}
-                >
-                  {unreadCount}
-                </span>
+                />
               )}
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('profile')}
-              className="fti-btn"
-              style={{
-                background: activeTab === 'profile' ? 'var(--fti-blue)' : 'rgba(255,255,255,0.08)',
-                color: '#FFFFFF',
-              }}
-            >
-              <UserCircle2 size={16} />
-              Profile
             </button>
             <button
               type="button"
               onClick={() => void handleSignOut()}
               className="fti-btn"
               style={{
+                padding: '7px 12px',
+                fontSize: 12.5,
                 background: 'transparent',
-                borderColor: 'rgba(255,255,255,0.2)',
-                color: '#E8F0FC',
+                borderColor: 'rgba(255,255,255,0.22)',
+                color: '#E2E8F0',
               }}
             >
-              <LogOut size={15} />
-              Sign Out
+              <LogOut size={14} />
+              <span className="fti-desktop-nav">Sign Out</span>
             </button>
-          </nav>
+          </div>
         </div>
       </header>
 
-      <main className="fti-main-content" style={{ maxWidth: 1200, width: '100%', margin: '0 auto', padding: '24px 20px 48px', display: 'grid', gap: 20 }}>
-        {/* 1. Minimal Business Details at Front */}
-        <section
-          className="fti-card"
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            flexWrap: 'wrap',
-            gap: 16,
-            background: 'linear-gradient(135deg, #FFFFFF 0%, #F4F8FF 100%)',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
-            <div
+      <main
+        className="fti-main-content"
+        style={{
+          maxWidth: 1080,
+          width: '100%',
+          margin: '0 auto',
+          padding: '20px 18px 48px',
+          display: 'grid',
+          gap: 16,
+        }}
+      >
+        {activeTab === 'dashboard' && (
+          <>
+            {/* Welcome + Status Pill */}
+            <section
               style={{
-                width: 48,
-                height: 48,
-                borderRadius: 12,
-                background: 'var(--fti-bg-subtle)',
-                display: 'grid',
-                placeItems: 'center',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: 10,
               }}
             >
-              <Building2 size={24} color="var(--fti-blue)" />
-            </div>
-            <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                <h1 style={{ margin: 0, fontSize: 20, fontWeight: 800 }}>{business.legal_name}</h1>
-                {business.stockist_code && (
-                  <span className="fti-badge fti-badge-blue">Code: {business.stockist_code}</span>
-                )}
-                <span className="fti-badge fti-badge-green">Active Partner</span>
+              <div>
+                <h1 style={{ margin: 0, fontSize: 20, fontWeight: 800, color: 'var(--fti-ink)' }}>
+                  Welcome, {business.legal_name}
+                </h1>
+                <div style={{ fontSize: 12.5, color: 'var(--fti-muted)', marginTop: 2 }}>
+                  Partner ID: {business.stockist_code || 'Pending Assignment'}
+                </div>
               </div>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, marginTop: 6, fontSize: 13, color: 'var(--fti-muted)' }}>
-                {identityQuery.data?.profile?.full_name && (
-                  <span>Contact: {identityQuery.data.profile.full_name}</span>
-                )}
-                {(business.phone || identityQuery.data?.profile?.phone) && (
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                    <Phone size={13} />
-                    {business.phone || identityQuery.data?.profile?.phone}
-                  </span>
-                )}
-                {((business.city || business.addresses?.[0]?.city) ||
-                  (business.state || business.addresses?.[0]?.state)) && (
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                    <MapPin size={13} />
-                    {[
-                      business.city || business.addresses?.[0]?.city,
-                      business.state || business.addresses?.[0]?.state,
-                    ]
-                      .filter(Boolean)
-                      .join(', ')}
-                  </span>
-                )}
-                {business.gstin && <span>GSTIN: {business.gstin}</span>}
-              </div>
-            </div>
-          </div>
 
-          <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-            <div style={{ background: '#FFFFFF', border: '1px solid var(--fti-line)', borderRadius: 10, padding: '8px 14px', textAlign: 'center' }}>
-              <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--fti-muted)', textTransform: 'uppercase' }}>Active SKUs</div>
-              <div style={{ fontSize: 20, fontWeight: 800, color: 'var(--fti-blue)' }}>{activeListings.length}</div>
-            </div>
-            <div
-              onClick={() => setActiveTab('orders')}
+              {isVerified ? (
+                <span className="fti-badge fti-badge-green" style={{ padding: '6px 12px', fontSize: 12.5 }}>
+                  <CheckCircle2 size={14} />
+                  Verified Partner
+                </span>
+              ) : (
+                <span className="fti-badge fti-badge-amber" style={{ padding: '6px 12px', fontSize: 12.5 }}>
+                  <Clock size={14} />
+                  Under Process
+                </span>
+              )}
+            </section>
+
+            {/* Navy Hero Banner */}
+            <section
               style={{
-                background: unreadCount > 0 ? 'var(--fti-red-light)' : '#FFFFFF',
-                border: `1px solid ${unreadCount > 0 ? 'var(--fti-red-border)' : 'var(--fti-line)'}`,
-                borderRadius: 10,
-                padding: '8px 14px',
-                textAlign: 'center',
-                cursor: 'pointer',
+                background: 'linear-gradient(135deg, #0B2241 0%, #143B6E 100%)',
+                color: '#FFFFFF',
+                borderRadius: 16,
+                padding: '20px 22px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 16,
+                boxShadow: '0 6px 20px rgba(11, 34, 65, 0.16)',
               }}
             >
-              <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--fti-muted)', textTransform: 'uppercase' }}>Forwarded Orders</div>
-              <div style={{ fontSize: 20, fontWeight: 800, color: unreadCount > 0 ? 'var(--fti-red)' : 'var(--fti-ink)' }}>
-                {forwardedOrders.length}
+              <div style={{ maxWidth: 460 }}>
+                <div style={{ fontSize: 19, fontWeight: 800, lineHeight: 1.3 }}>
+                  List Stock. Get Orders. Grow Your Business with FTI.
+                </div>
+                <div style={{ fontSize: 13, color: '#CBD5E1', marginTop: 6 }}>
+                  {isVerified
+                    ? 'Your partner account is verified. Publish fastener stock to receive direct orders.'
+                    : 'Your verification is currently under process. Inventory tools will unlock once approved.'}
+                </div>
+                {isVerified && (
+                  <div style={{ display: 'flex', gap: 8, marginTop: 14, flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      onClick={openAddInventory}
+                      className="fti-btn fti-btn-primary"
+                      style={{ padding: '8px 14px', fontSize: 13 }}
+                    >
+                      <Plus size={15} />
+                      Add / Edit Inventory
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowAddForm(false);
+                        setShowBulkUpload(true);
+                        setActiveTab('inventory');
+                      }}
+                      className="fti-btn"
+                      style={{
+                        padding: '8px 14px',
+                        fontSize: 13,
+                        background: 'rgba(255,255,255,0.14)',
+                        color: '#FFFFFF',
+                      }}
+                    >
+                      <FileSpreadsheet size={15} />
+                      Bulk Excel Upload
+                    </button>
+                  </div>
+                )}
               </div>
-            </div>
-          </div>
-        </section>
+              <div
+                style={{
+                  width: 64,
+                  height: 64,
+                  borderRadius: 16,
+                  background: 'rgba(255,255,255,0.1)',
+                  display: 'grid',
+                  placeItems: 'center',
+                  flexShrink: 0,
+                }}
+              >
+                <Package size={32} color="#93C5FD" />
+              </div>
+            </section>
 
-        {activeTab === 'orders' ? (
+            {/* Under Process Banner when NOT verified */}
+            {!isVerified && (
+              <section
+                className="fti-card"
+                style={{
+                  background: 'var(--fti-amber-bg)',
+                  borderColor: 'rgba(180, 83, 9, 0.25)',
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: 12,
+                }}
+              >
+                <Clock size={20} color="var(--fti-amber)" style={{ marginTop: 2, flexShrink: 0 }} />
+                <div>
+                  <div style={{ fontSize: 14.5, fontWeight: 800, color: 'var(--fti-amber)' }}>
+                    Partner Verification Under Process
+                  </div>
+                  <div style={{ fontSize: 13, color: '#78350F', marginTop: 4, lineHeight: 1.45 }}>
+                    Thank you for submitting your business details and documents. Our FTI verification team is reviewing your application. Once your status becomes <strong>Verified Partner</strong>, all options to add inventory and upload stock will open up here.
+                  </div>
+                </div>
+              </section>
+            )}
+
+            {/* 4 Stat Cards */}
+            <section className="fti-stat-grid">
+              <div className="fti-card" style={{ padding: 14, display: 'flex', alignItems: 'center', gap: 12 }}>
+                <div
+                  style={{
+                    width: 40,
+                    height: 40,
+                    borderRadius: 10,
+                    background: 'var(--fti-blue-light)',
+                    display: 'grid',
+                    placeItems: 'center',
+                    flexShrink: 0,
+                  }}
+                >
+                  <Box size={20} color="var(--fti-blue)" />
+                </div>
+                <div>
+                  <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--fti-muted)' }}>Total SKUs</div>
+                  <div style={{ fontSize: 20, fontWeight: 800, color: 'var(--fti-ink)' }}>{listings.length}</div>
+                </div>
+              </div>
+
+              <div className="fti-card" style={{ padding: 14, display: 'flex', alignItems: 'center', gap: 12 }}>
+                <div
+                  style={{
+                    width: 40,
+                    height: 40,
+                    borderRadius: 10,
+                    background: 'var(--fti-green-bg)',
+                    display: 'grid',
+                    placeItems: 'center',
+                    flexShrink: 0,
+                  }}
+                >
+                  <Layers size={20} color="var(--fti-green)" />
+                </div>
+                <div>
+                  <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--fti-muted)' }}>Active Stock</div>
+                  <div style={{ fontSize: 20, fontWeight: 800, color: 'var(--fti-ink)' }}>
+                    {totalActiveUnits.toLocaleString('en-IN')}
+                  </div>
+                </div>
+              </div>
+
+              <div className="fti-card" style={{ padding: 14, display: 'flex', alignItems: 'center', gap: 12 }}>
+                <div
+                  style={{
+                    width: 40,
+                    height: 40,
+                    borderRadius: 10,
+                    background: 'var(--fti-red-light)',
+                    display: 'grid',
+                    placeItems: 'center',
+                    flexShrink: 0,
+                  }}
+                >
+                  <AlertTriangle size={20} color="var(--fti-red)" />
+                </div>
+                <div>
+                  <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--fti-muted)' }}>Low Stock</div>
+                  <div style={{ fontSize: 20, fontWeight: 800, color: 'var(--fti-red)' }}>
+                    {lowStockListings.length}
+                  </div>
+                </div>
+              </div>
+
+              <div
+                onClick={() => setActiveTab('orders')}
+                className="fti-card"
+                style={{ padding: 14, display: 'flex', alignItems: 'center', gap: 12, cursor: 'pointer' }}
+              >
+                <div
+                  style={{
+                    width: 40,
+                    height: 40,
+                    borderRadius: 10,
+                    background: 'var(--fti-blue-light)',
+                    display: 'grid',
+                    placeItems: 'center',
+                    flexShrink: 0,
+                  }}
+                >
+                  <ShoppingCart size={20} color="var(--fti-blue)" />
+                </div>
+                <div>
+                  <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--fti-muted)' }}>Pending Orders</div>
+                  <div style={{ fontSize: 20, fontWeight: 800, color: 'var(--fti-ink)' }}>
+                    {pendingOrdersCount}
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            {/* Stock Alerts + Recent Activity */}
+            <div className="fti-form-grid-2">
+              <section className="fti-card" style={{ display: 'grid', gap: 12, alignContent: 'start' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <h2 style={{ margin: 0, fontSize: 16, fontWeight: 800 }}>Stock Alerts</h2>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setInventoryFilter('low_stock');
+                      setActiveTab('inventory');
+                    }}
+                    style={{
+                      background: 'transparent',
+                      border: 'none',
+                      color: 'var(--fti-blue)',
+                      fontSize: 12.5,
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    View All
+                  </button>
+                </div>
+
+                {lowStockListings.length === 0 ? (
+                  <div style={{ fontSize: 13, color: 'var(--fti-muted)', padding: '10px 0' }}>
+                    {listings.length === 0
+                      ? 'No stock alerts yet.'
+                      : 'All listed SKUs are well stocked.'}
+                  </div>
+                ) : (
+                  <div style={{ display: 'grid', gap: 10 }}>
+                    {lowStockListings.slice(0, 3).map((item) => (
+                      <div
+                        key={item.id}
+                        style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 13 }}
+                      >
+                        <span
+                          style={{
+                            width: 8,
+                            height: 8,
+                            borderRadius: '50%',
+                            background: Number(item.quantity) <= 200 ? 'var(--fti-red)' : '#F59E0B',
+                            flexShrink: 0,
+                          }}
+                        />
+                        <span style={{ color: 'var(--fti-ink)', fontWeight: 600 }}>
+                          {item.material} — Low stock ({item.quantity} {item.uom} left)
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+
+              <section className="fti-card" style={{ display: 'grid', gap: 12, alignContent: 'start' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <h2 style={{ margin: 0, fontSize: 16, fontWeight: 800 }}>Recent Activity</h2>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('orders')}
+                    style={{
+                      background: 'transparent',
+                      border: 'none',
+                      color: 'var(--fti-blue)',
+                      fontSize: 12.5,
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    View All
+                  </button>
+                </div>
+
+                <div style={{ display: 'grid', gap: 10, fontSize: 13 }}>
+                  {forwardedOrders.slice(0, 2).map((ord) => (
+                    <div
+                      key={ord.id}
+                      style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}
+                    >
+                      <span style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 600 }}>
+                        <ShoppingCart size={14} color="var(--fti-blue)" />
+                        Order request #{ord.reference_code}
+                      </span>
+                      <span style={{ fontSize: 11.5, color: 'var(--fti-muted)' }}>
+                        {new Date(ord.created_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}
+                      </span>
+                    </div>
+                  ))}
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 600 }}>
+                      {isVerified ? (
+                        <CheckCircle2 size={14} color="var(--fti-green)" />
+                      ) : (
+                        <Clock size={14} color="var(--fti-amber)" />
+                      )}
+                      {isVerified ? 'Profile verified by FTI' : 'Verification submitted — Under Process'}
+                    </span>
+                  </div>
+                </div>
+              </section>
+            </div>
+          </>
+        )}
+
+        {activeTab === 'inventory' && (
+          <>
+            {isVerified && showAddForm ? (
+              <ListingFormSection
+                businessId={business.id}
+                defaultLocation={defaultLocation}
+                editingItem={editingItem}
+                onCancelEdit={() => {
+                  setEditingItem(null);
+                  setShowAddForm(false);
+                }}
+                onSaved={() => {
+                  setEditingItem(null);
+                  setShowAddForm(false);
+                  void queryClient.invalidateQueries({ queryKey: ['partner-listings'] });
+                }}
+              />
+            ) : (
+              <InventorySection
+                businessId={business.id}
+                listings={listings}
+                loading={listingsQuery.isPending}
+                isVerified={isVerified}
+                initialFilter={inventoryFilter}
+                initialShowBulk={showBulkUpload}
+                onAddNew={openAddInventory}
+                onEditItem={(item) => {
+                  setEditingItem(item);
+                  setShowAddForm(true);
+                }}
+                onWithdrawItem={handleWithdraw}
+                onBulkUploaded={() => {
+                  void queryClient.invalidateQueries({ queryKey: ['partner-listings'] });
+                }}
+              />
+            )}
+          </>
+        )}
+
+        {activeTab === 'orders' && (
           <ForwardedOrdersSection
             orders={forwardedOrders}
             loading={ordersQuery.isPending}
+            isVerified={isVerified}
             onUpdated={() => {
               void queryClient.invalidateQueries({ queryKey: ['partner-forwarded-orders'] });
             }}
           />
-        ) : activeTab === 'profile' && identityQuery.data ? (
+        )}
+
+        {activeTab === 'profile' && identityQuery.data && (
           <ProfileSection
             identity={identityQuery.data}
             business={business}
@@ -386,151 +727,41 @@ export function App() {
               void queryClient.invalidateQueries({ queryKey: ['partner-listings'] });
             }}
           />
-        ) : (
-          <>
-            {/* 2. Main Listing of Products */}
-            <section className="fti-card" style={{ display: 'grid', gap: 14 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
-                <div>
-                  <h2 style={{ margin: 0, fontSize: 18, fontWeight: 800 }}>Your Listed Fastener Products</h2>
-                  <p style={{ margin: '3px 0 0', fontSize: 13, color: 'var(--fti-muted)' }}>
-                    All active items below are visible to FTI Admin for order forwarding.
-                  </p>
-                </div>
-                <div style={{ position: 'relative', minWidth: 240 }}>
-                  <Search size={15} color="#64748B" style={{ position: 'absolute', left: 11, top: 12 }} />
-                  <input
-                    className="fti-input"
-                    style={{ paddingLeft: 34 }}
-                    placeholder="Search item, grade, size..."
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                  />
-                </div>
-              </div>
-
-              {actionError && (
-                <div style={{ color: 'var(--fti-red)', fontSize: 13, fontWeight: 600 }}>{actionError}</div>
-              )}
-
-              {listingsQuery.isPending ? (
-                <div style={{ padding: 24, textAlign: 'center', color: 'var(--fti-muted)' }}>
-                  Loading your fastener inventory...
-                </div>
-              ) : filteredListings.length === 0 ? (
-                <div style={{ padding: 32, textAlign: 'center', background: 'var(--fti-bg)', borderRadius: 10 }}>
-                  <div style={{ fontWeight: 700, marginBottom: 4 }}>No fastener listings yet</div>
-                  <div style={{ fontSize: 13, color: 'var(--fti-muted)' }}>
-                    Use the &ldquo;Add / Change Fastener Listing&rdquo; section below to publish your first product.
-                  </div>
-                </div>
-              ) : (
-                <div style={{ overflowX: 'auto' }}>
-                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13.5 }}>
-                    <thead>
-                      <tr style={{ background: 'var(--fti-bg)', textAlign: 'left', borderBottom: '1px solid var(--fti-line)' }}>
-                        <th style={{ padding: '10px 12px' }}>Fastener Item</th>
-                        <th style={{ padding: '10px 12px' }}>Specification</th>
-                        <th style={{ padding: '10px 12px' }}>Grade</th>
-                        <th style={{ padding: '10px 12px' }}>Available Qty</th>
-                        <th style={{ padding: '10px 12px' }}>Rate (INR)</th>
-                        <th style={{ padding: '10px 12px' }}>Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {filteredListings.map((item) => (
-                        <tr key={item.id} style={{ borderBottom: '1px solid var(--fti-line)' }}>
-                          <td style={{ padding: '10px 12px', fontWeight: 700 }}>
-                            {item.material}
-                            {item.fastener_details?.thread && (
-                              <span className="fti-badge fti-badge-blue" style={{ marginLeft: 8, fontSize: 10.5 }}>
-                                {item.fastener_details.thread}
-                              </span>
-                            )}
-                          </td>
-                          <td style={{ padding: '10px 12px', color: 'var(--fti-muted)' }}>{item.specification}</td>
-                          <td style={{ padding: '10px 12px' }}>{item.grade}</td>
-                          <td style={{ padding: '10px 12px', fontWeight: 700 }}>
-                            {item.quantity} {item.uom}
-                          </td>
-                          <td style={{ padding: '10px 12px', fontWeight: 700, color: 'var(--fti-blue)' }}>
-                            ₹{item.asking_price} / {item.price_unit}
-                          </td>
-                          <td style={{ padding: '10px 12px' }}>
-                            <div style={{ display: 'flex', gap: 6 }}>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setEditingItem(item);
-                                  document
-                                    .getElementById('manage-listing-section')
-                                    ?.scrollIntoView({ behavior: 'smooth' });
-                                }}
-                                className="fti-btn fti-btn-secondary"
-                                style={{ padding: '6px 10px', fontSize: 12 }}
-                              >
-                                <Edit3 size={13} />
-                                Edit
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => void handleWithdraw(item)}
-                                className="fti-btn fti-btn-secondary"
-                                style={{ padding: '6px 10px', fontSize: 12, color: 'var(--fti-red)' }}
-                              >
-                                <Trash2 size={13} />
-                                Remove
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </section>
-
-            {/* 3. Section to Add / Change Listings */}
-            <ListingFormSection
-              businessId={business.id}
-              editingItem={editingItem}
-              onCancelEdit={() => setEditingItem(null)}
-              onSaved={() => {
-                setEditingItem(null);
-                void queryClient.invalidateQueries({ queryKey: ['partner-listings'] });
-              }}
-            />
-
-            {/* 4. Bulk Excel Upload & Format Download */}
-            <BulkExcelUploadSection
-              businessId={business.id}
-              onUploaded={() => {
-                void queryClient.invalidateQueries({ queryKey: ['partner-listings'] });
-              }}
-            />
-          </>
         )}
       </main>
 
-      {/* Mobile Bottom Mini Tabs */}
+      {/* Mobile 4-Tab Bottom Navigation */}
       <nav aria-label="Mobile Navigation" className="fti-mobile-bottom-nav">
+        <button
+          type="button"
+          onClick={() => {
+            setActiveTab('dashboard');
+            setShowAddForm(false);
+          }}
+          className={`fti-mobile-tab ${activeTab === 'dashboard' ? 'active' : ''}`}
+        >
+          <Home size={19} />
+          <span>Dashboard</span>
+        </button>
         <button
           type="button"
           onClick={() => setActiveTab('inventory')}
           className={`fti-mobile-tab ${activeTab === 'inventory' ? 'active' : ''}`}
         >
-          <Package size={18} />
+          <Box size={19} />
           <span>Inventory</span>
         </button>
         <button
           type="button"
-          onClick={() => setActiveTab('orders')}
+          onClick={() => {
+            setActiveTab('orders');
+            setShowAddForm(false);
+          }}
           className={`fti-mobile-tab ${activeTab === 'orders' ? 'active' : ''}`}
         >
-          <Bell size={18} />
+          <ShoppingCart size={19} />
           <span>Orders</span>
-          {unreadCount > 0 && (
+          {pendingOrdersCount > 0 && (
             <span
               style={{
                 position: 'absolute',
@@ -544,16 +775,19 @@ export function App() {
                 fontWeight: 800,
               }}
             >
-              {unreadCount}
+              {pendingOrdersCount}
             </span>
           )}
         </button>
         <button
           type="button"
-          onClick={() => setActiveTab('profile')}
+          onClick={() => {
+            setActiveTab('profile');
+            setShowAddForm(false);
+          }}
           className={`fti-mobile-tab ${activeTab === 'profile' ? 'active' : ''}`}
         >
-          <UserCircle2 size={18} />
+          <User size={19} />
           <span>Profile</span>
         </button>
       </nav>

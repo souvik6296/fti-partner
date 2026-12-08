@@ -1,27 +1,29 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
 
 :root {
-  --fti-sidebar: #021a3b;
-  --fti-dark: #052b60;
-  --fti-bg: #f5f7fb;
+  --fti-sidebar: #0b2241;
+  --fti-dark: #071830;
+  --fti-bg: #f3f6fb;
   --fti-bg-subtle: #edf3ff;
   --fti-paper: #ffffff;
-  --fti-blue: #0052cc;
-  --fti-blue-hover: #00337c;
-  --fti-blue-light: #eef4fc;
-  --fti-blue-border: rgba(0, 64, 154, 0.2);
-  --fti-red: #a70101;
-  --fti-red-hover: #8e0000;
-  --fti-red-light: #fdf2f2;
-  --fti-red-border: rgba(167, 1, 1, 0.2);
-  --fti-ink: #102542;
+  --fti-blue: #1565d8;
+  --fti-blue-hover: #0e4eb0;
+  --fti-blue-light: #ebf3ff;
+  --fti-blue-border: rgba(21, 101, 216, 0.22);
+  --fti-red: #c62828;
+  --fti-red-hover: #a51d1d;
+  --fti-red-light: #fef2f2;
+  --fti-red-border: rgba(198, 40, 40, 0.24);
+  --fti-ink: #0f2342;
   --fti-muted: #64748b;
   --fti-subtle: #94a3b8;
   --fti-line: #e2e8f0;
   --fti-green: #15803d;
-  --fti-green-bg: #ecfdf5;
+  --fti-green-bg: #dcfce7;
   --fti-amber: #b45309;
-  --fti-amber-bg: #fffbeb;
+  --fti-amber-bg: #fef3c7;
+  --fti-orange: #c2410c;
+  --fti-orange-bg: #ffedd5;
 }
 
 * {
@@ -96,15 +98,15 @@ textarea {
 .fti-card {
   background: var(--fti-paper);
   border: 1px solid var(--fti-line);
-  border-radius: 14px;
-  padding: 20px;
-  box-shadow: 0 2px 8px rgba(2, 26, 59, 0.04);
+  border-radius: 16px;
+  padding: 18px;
+  box-shadow: 0 2px 10px rgba(11, 34, 65, 0.04);
 }
 
 .fti-input {
   width: 100%;
   padding: 10px 12px;
-  border-radius: 9px;
+  border-radius: 10px;
   border: 1px solid var(--fti-line);
   background: #ffffff;
   color: var(--fti-ink);
@@ -115,17 +117,19 @@ textarea {
 
 .fti-input:focus {
   border-color: var(--fti-blue);
-  box-shadow: 0 0 0 3px rgba(0, 82, 204, 0.12);
+  box-shadow: 0 0 0 3px rgba(21, 101, 216, 0.12);
+}
+
+.fti-input-with-icon {
+  padding-left: 38px;
 }
 
 .fti-label {
   display: block;
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--fti-ink);
-  margin-bottom: 6px;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
+  margin-bottom: 5px;
 }
 
 .fti-badge {
@@ -136,6 +140,7 @@ textarea {
   border-radius: 999px;
   font-size: 12px;
   font-weight: 700;
+  white-space: nowrap;
 }
 
 .fti-badge-blue {
@@ -159,6 +164,23 @@ textarea {
   color: var(--fti-amber);
 }
 
+.fti-badge-orange {
+  background: var(--fti-orange-bg);
+  color: var(--fti-orange);
+}
+
+.fti-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.fti-form-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
 .fti-mobile-bottom-nav {
   display: none;
 }
@@ -168,25 +190,30 @@ textarea {
     display: none !important;
   }
 
+  .fti-stat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .fti-main-content {
-    padding-bottom: 88px !important;
+    padding: 16px 14px 92px !important;
   }
 
   .fti-mobile-bottom-nav {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(4, 1fr);
     position: fixed;
     bottom: 0;
     left: 0;
     right: 0;
     z-index: 30;
-    background: var(--fti-sidebar);
-    border-top: 2px solid var(--fti-red);
-    padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
-    box-shadow: 0 -4px 16px rgba(2, 26, 59, 0.18);
+    background: #ffffff;
+    border-top: 1px solid var(--fti-line);
+    padding: 6px 8px calc(8px + env(safe-area-inset-bottom, 0px));
+    box-shadow: 0 -4px 16px rgba(11, 34, 65, 0.08);
   }
 
   .fti-mobile-tab {
+    position: relative;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -194,17 +221,22 @@ textarea {
     gap: 3px;
     padding: 6px 4px;
     border: none;
-    border-radius: 9px;
+    border-radius: 10px;
     background: transparent;
-    color: #b8cbe4;
+    color: var(--fti-muted);
     font-size: 11px;
     font-weight: 600;
     cursor: pointer;
-    position: relative;
   }
 
   .fti-mobile-tab.active {
-    background: rgba(0, 82, 204, 0.35);
-    color: #ffffff;
+    color: var(--fti-blue);
+    font-weight: 700;
+  }
+}
+
+@media (max-width: 520px) {
+  .fti-form-grid-2 {
+    grid-template-columns: 1fr;
   }
 }

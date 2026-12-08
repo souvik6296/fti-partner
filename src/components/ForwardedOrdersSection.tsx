@@ -1,34 +1,64 @@
 import { useState } from 'react';
-import { Bell, CheckCircle2, Package, Send, Truck, XCircle } from 'lucide-react';
+import {
+  Check,
+  ChevronRight,
+  Package,
+  Truck,
+} from 'lucide-react';
 import { partnerApi } from '../lib/api';
 import type { ForwardedOrder, ForwardedOrderStatus } from '../lib/types';
 
 interface ForwardedOrdersSectionProps {
   orders: ForwardedOrder[];
   loading: boolean;
+  isVerified: boolean;
   onUpdated: () => void;
 }
 
-const STATUS_STYLE: Record<
+type OrderTab = 'new' | 'accepted' | 'completed';
+
+const STATUS_BADGE: Record<
   ForwardedOrderStatus,
   { label: string; badgeClass: string }
 > = {
-  sent: { label: 'New Order / Enquiry', badgeClass: 'fti-badge fti-badge-red' },
-  viewed: { label: 'Viewed', badgeClass: 'fti-badge fti-badge-blue' },
-  accepted: { label: 'Accepted', badgeClass: 'fti-badge fti-badge-green' },
-  quoted: { label: 'Quoted', badgeClass: 'fti-badge fti-badge-blue' },
+  sent: { label: 'New', badgeClass: 'fti-badge fti-badge-orange' },
+  viewed: { label: 'New', badgeClass: 'fti-badge fti-badge-orange' },
+  accepted: { label: 'In Progress', badgeClass: 'fti-badge fti-badge-blue' },
+  quoted: { label: 'Partial Accept', badgeClass: 'fti-badge fti-badge-blue' },
   dispatched: { label: 'Dispatched', badgeClass: 'fti-badge fti-badge-green' },
-  declined: { label: 'Declined', badgeClass: 'fti-badge fti-badge-amber' },
+  declined: { label: 'Rejected', badgeClass: 'fti-badge fti-badge-red' },
 };
+
+function formatDate(iso: string): string {
+  try {
+    return new Date(iso).toLocaleDateString('en-IN', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    });
+  } catch {
+    return iso;
+  }
+}
 
 export function ForwardedOrdersSection({
   orders,
   loading,
+  isVerified,
   onUpdated,
 }: ForwardedOrdersSectionProps) {
+  const [tab, setTab] = useState<OrderTab>('new');
   const [notes, setNotes] = useState<Record<string, string>>({});
+  const [expandedId, setExpandedId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState('');
+
+  const newOrders = orders.filter((o) => o.status === 'sent' || o.status === 'viewed');
+  const acceptedOrders = orders.filter((o) => o.status === 'accepted' || o.status === 'quoted');
+  const completedOrders = orders.filter((o) => o.status === 'dispatched' || o.status === 'declined');
+
+  const visibleOrders =
+    tab === 'new' ? newOrders : tab === 'accepted' ? acceptedOrders : completedOrders;
 
   async function respond(
     order: ForwardedOrder,
@@ -50,24 +80,80 @@ export function ForwardedOrdersSection({
   if (loading) {
     return (
       <div className="fti-card" style={{ textAlign: 'center', padding: 36, color: 'var(--fti-muted)' }}>
-        Loading forwarded orders and notifications...
+        Loading order requests from FTI...
       </div>
     );
   }
 
   return (
-    <div style={{ display: 'grid', gap: 16 }}>
-      <div className="fti-card" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
-        <div>
-          <h2 style={{ margin: 0, fontSize: 19, fontWeight: 800, display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Bell size={20} color="var(--fti-red)" />
-            Forwarded Fastener Orders &amp; Notifications
-          </h2>
-          <p style={{ margin: '4px 0 0', fontSize: 13.5, color: 'var(--fti-muted)' }}>
-            Orders and quotations forwarded to your business by FTI Admin based on your available fastener inventory.
-          </p>
+    <div style={{ display: 'grid', gap: 14 }}>
+      {/* Header + Tabs */}
+      <div className="fti-card" style={{ padding: '16px 16px 12px', display: 'grid', gap: 12 }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+          <div>
+            <h2 style={{ margin: 0, fontSize: 18, fontWeight: 800, color: 'var(--fti-ink)' }}>
+              Order Requests from FTI
+            </h2>
+            <p style={{ margin: '2px 0 0', fontSize: 12.5, color: 'var(--fti-muted)' }}>
+              Accept, partially accept, or reject incoming fastener order requests.
+            </p>
+          </div>
+          <span className="fti-badge fti-badge-blue">{orders.length} Total</span>
         </div>
-        <span className="fti-badge fti-badge-blue">{orders.length} Total</span>
+
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
+          <button
+            type="button"
+            onClick={() => setTab('new')}
+            style={{
+              padding: '8px 10px',
+              borderRadius: 10,
+              border: '1px solid',
+              borderColor: tab === 'new' ? 'var(--fti-blue)' : 'var(--fti-line)',
+              background: tab === 'new' ? 'var(--fti-blue)' : '#F8FAFC',
+              color: tab === 'new' ? '#FFFFFF' : 'var(--fti-ink)',
+              fontSize: 13,
+              fontWeight: 700,
+              cursor: 'pointer',
+            }}
+          >
+            New ({newOrders.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('accepted')}
+            style={{
+              padding: '8px 10px',
+              borderRadius: 10,
+              border: '1px solid',
+              borderColor: tab === 'accepted' ? 'var(--fti-blue)' : 'var(--fti-line)',
+              background: tab === 'accepted' ? 'var(--fti-blue)' : '#F8FAFC',
+              color: tab === 'accepted' ? '#FFFFFF' : 'var(--fti-ink)',
+              fontSize: 13,
+              fontWeight: 700,
+              cursor: 'pointer',
+            }}
+          >
+            Accepted ({acceptedOrders.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('completed')}
+            style={{
+              padding: '8px 10px',
+              borderRadius: 10,
+              border: '1px solid',
+              borderColor: tab === 'completed' ? 'var(--fti-blue)' : 'var(--fti-line)',
+              background: tab === 'completed' ? 'var(--fti-blue)' : '#F8FAFC',
+              color: tab === 'completed' ? '#FFFFFF' : 'var(--fti-ink)',
+              fontSize: 13,
+              fontWeight: 700,
+              cursor: 'pointer',
+            }}
+          >
+            Completed ({completedOrders.length})
+          </button>
+        </div>
       </div>
 
       {error && (
@@ -86,170 +172,230 @@ export function ForwardedOrdersSection({
         </div>
       )}
 
-      {orders.length === 0 ? (
-        <div className="fti-card" style={{ textAlign: 'center', padding: 48 }}>
-          <Package size={36} color="var(--fti-subtle)" style={{ marginBottom: 10 }} />
-          <div style={{ fontSize: 16, fontWeight: 700, marginBottom: 4 }}>No forwarded orders yet</div>
-          <div style={{ fontSize: 13.5, color: 'var(--fti-muted)' }}>
-            Keep your fastener inventory up to date. When FTI Admin forwards a matching order or quotation, it will appear here immediately.
+      {visibleOrders.length === 0 ? (
+        <div className="fti-card" style={{ textAlign: 'center', padding: 44 }}>
+          <Package size={34} color="var(--fti-subtle)" style={{ marginBottom: 10 }} />
+          <div style={{ fontSize: 15.5, fontWeight: 700, marginBottom: 4 }}>
+            No {tab} orders
+          </div>
+          <div style={{ fontSize: 13, color: 'var(--fti-muted)' }}>
+            {tab === 'new'
+              ? 'New fastener order requests from FTI will appear here.'
+              : tab === 'accepted'
+                ? 'Orders you accept or partially accept will show here.'
+                : 'Dispatched and completed orders will appear here.'}
           </div>
         </div>
       ) : (
-        orders.map((order) => {
+        visibleOrders.map((order) => {
           const snap = order.order_snapshot || {};
           const lines = Array.isArray(snap.lines) ? snap.lines : [];
+          const primaryLine = lines[0];
           const pkg = snap.packaging;
-          const st = STATUS_STYLE[order.status] ?? STATUS_STYLE.sent;
+          const st = STATUS_BADGE[order.status] ?? STATUS_BADGE.sent;
           const noteValue = notes[order.id] ?? order.partner_response_note ?? '';
+          const isExpanded = expandedId === order.id;
 
           return (
             <div
               key={order.id}
               className="fti-card"
-              style={{
-                borderLeft: order.status === 'sent' ? '4px solid var(--fti-red)' : '4px solid var(--fti-blue)',
-                display: 'grid',
-                gap: 14,
-              }}
+              style={{ display: 'grid', gap: 12, padding: 16 }}
             >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 10 }}>
+              {/* Top Row: Reference + Status */}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
                 <div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                    <span style={{ fontSize: 17, fontWeight: 800, color: 'var(--fti-ink)' }}>
-                      {order.reference_code}
-                    </span>
-                    <span className={st.badgeClass}>{st.label}</span>
+                  <div style={{ fontSize: 15.5, fontWeight: 800, color: 'var(--fti-ink)' }}>
+                    #{order.reference_code}
                   </div>
-                  <div style={{ fontSize: 12.5, color: 'var(--fti-muted)', marginTop: 4 }}>
-                    Received {new Date(order.created_at).toLocaleString('en-IN')}
-                    {snap.customer?.city || snap.customer?.state
-                      ? ` · Destination: ${[snap.customer.city, snap.customer.state].filter(Boolean).join(', ')}`
-                      : ''}
+                  <div style={{ fontSize: 12, color: 'var(--fti-muted)', marginTop: 2 }}>
+                    Requested on: {formatDate(order.created_at)}
                   </div>
                 </div>
-                {pkg?.grandTotalInr != null && pkg.grandTotalInr > 0 && (
-                  <div style={{ textAlign: 'right' }}>
-                    <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--fti-muted)', textTransform: 'uppercase' }}>
-                      Estimated Sheet Value
-                    </div>
-                    <div style={{ fontSize: 17, fontWeight: 800, color: 'var(--fti-blue)' }}>
-                      ₹{Number(pkg.grandTotalInr).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                    </div>
-                  </div>
-                )}
+                <span className={st.badgeClass}>{st.label}</span>
               </div>
 
-              {order.admin_note && (
+              {/* Primary Item Row */}
+              <div
+                onClick={() => setExpandedId(isExpanded ? null : order.id)}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 12,
+                  padding: '10px 12px',
+                  background: '#F8FAFC',
+                  borderRadius: 12,
+                  cursor: 'pointer',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                  <div
+                    style={{
+                      width: 38,
+                      height: 38,
+                      borderRadius: 10,
+                      background: '#E2E8F0',
+                      display: 'grid',
+                      placeItems: 'center',
+                      flexShrink: 0,
+                    }}
+                  >
+                    <Package size={18} color="var(--fti-sidebar)" />
+                  </div>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--fti-ink)' }}>
+                      {primaryLine?.itemName || snap.requirement_summary || 'Fastener Order Request'}
+                    </div>
+                    <div style={{ fontSize: 12, color: 'var(--fti-muted)', marginTop: 2 }}>
+                      {[primaryLine?.size, primaryLine?.standard, primaryLine?.grade]
+                        .filter(Boolean)
+                        .join(' · ') || 'Tap to view details'}
+                    </div>
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+                  <div style={{ textAlign: 'right' }}>
+                    <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--fti-ink)' }}>
+                      {primaryLine?.quantityPcs
+                        ? `Qty: ${primaryLine.quantityPcs.toLocaleString('en-IN')} Pcs`
+                        : pkg?.totalPieces
+                          ? `Qty: ${pkg.totalPieces.toLocaleString('en-IN')} Pcs`
+                          : `${lines.length} line(s)`}
+                    </div>
+                    {pkg?.grandTotalInr != null && (
+                      <div style={{ fontSize: 11.5, color: 'var(--fti-muted)' }}>
+                        Est. ₹{pkg.grandTotalInr.toLocaleString('en-IN')}
+                      </div>
+                    )}
+                  </div>
+                  <ChevronRight
+                    size={16}
+                    color="var(--fti-muted)"
+                    style={{
+                      transform: isExpanded ? 'rotate(90deg)' : 'none',
+                      transition: 'transform 0.15s ease',
+                    }}
+                  />
+                </div>
+              </div>
+
+              {/* Expanded Details & Response Note */}
+              {isExpanded && (
                 <div
                   style={{
-                    background: 'var(--fti-bg-subtle)',
-                    border: '1px solid var(--fti-blue-border)',
-                    borderRadius: 9,
-                    padding: '10px 12px',
-                    fontSize: 13.5,
+                    background: '#F8FAFC',
+                    borderRadius: 10,
+                    padding: 12,
+                    display: 'grid',
+                    gap: 8,
+                    fontSize: 12.5,
                   }}
                 >
-                  <strong style={{ color: 'var(--fti-blue)' }}>Admin Note:</strong> {order.admin_note}
-                </div>
-              )}
-
-              {snap.requirement_summary && (
-                <div style={{ fontSize: 13.5, color: 'var(--fti-ink)', background: 'var(--fti-bg)', padding: '10px 12px', borderRadius: 9 }}>
-                  <strong>Requirement Summary:</strong> {snap.requirement_summary}
-                </div>
-              )}
-
-              {lines.length > 0 && (
-                <div style={{ overflowX: 'auto' }}>
-                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
-                    <thead>
-                      <tr style={{ background: 'var(--fti-bg)', textAlign: 'left', borderBottom: '1px solid var(--fti-line)' }}>
-                        <th style={{ padding: '8px 10px' }}>Item</th>
-                        <th style={{ padding: '8px 10px' }}>Standard</th>
-                        <th style={{ padding: '8px 10px' }}>Size</th>
-                        <th style={{ padding: '8px 10px' }}>Grade / Finish</th>
-                        <th style={{ padding: '8px 10px' }}>Qty (Pcs)</th>
-                        <th style={{ padding: '8px 10px' }}>Weight (Kg)</th>
-                        <th style={{ padding: '8px 10px' }}>Boxes (Mini/Master)</th>
-                      </tr>
-                    </thead>
-                    <tbody>
+                  {lines.length > 0 && (
+                    <div style={{ display: 'grid', gap: 6 }}>
                       {lines.map((line, idx) => (
-                        <tr key={idx} style={{ borderBottom: '1px solid var(--fti-line)' }}>
-                          <td style={{ padding: '8px 10px', fontWeight: 600 }}>{line.itemName || 'Fastener'}</td>
-                          <td style={{ padding: '8px 10px' }}>{line.standard || '—'}</td>
-                          <td style={{ padding: '8px 10px' }}>{line.size || '—'}</td>
-                          <td style={{ padding: '8px 10px' }}>
-                            {[line.grade, line.finish].filter(Boolean).join(' · ') || '—'}
-                          </td>
-                          <td style={{ padding: '8px 10px', fontWeight: 600 }}>{line.quantityPcs ?? '—'}</td>
-                          <td style={{ padding: '8px 10px' }}>{line.totalWeightKg ?? '—'}</td>
-                          <td style={{ padding: '8px 10px' }}>
-                            {line.miniBoxesNeeded ?? 0} / {line.masterBoxesNeeded ?? 0}
-                          </td>
-                        </tr>
+                        <div
+                          key={idx}
+                          style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            gap: 8,
+                            borderBottom: idx < lines.length - 1 ? '1px solid var(--fti-line)' : 'none',
+                            paddingBottom: idx < lines.length - 1 ? 6 : 0,
+                          }}
+                        >
+                          <span>
+                            <strong>{line.itemName || 'Item'}</strong>{' '}
+                            {[line.size, line.grade, line.finish].filter(Boolean).join(' · ')}
+                          </span>
+                          <span style={{ fontWeight: 700, whiteSpace: 'nowrap' }}>
+                            {line.quantityPcs ? `${line.quantityPcs.toLocaleString('en-IN')} Pcs` : ''}
+                          </span>
+                        </div>
                       ))}
-                    </tbody>
-                  </table>
+                    </div>
+                  )}
+
+                  {order.admin_note && (
+                    <div style={{ color: 'var(--fti-ink)' }}>
+                      <strong>FTI Note:</strong> {order.admin_note}
+                    </div>
+                  )}
+
+                  {isVerified && (order.status === 'sent' || order.status === 'viewed' || order.status === 'accepted' || order.status === 'quoted') && (
+                    <input
+                      className="fti-input"
+                      style={{ fontSize: 12.5, padding: '8px 10px' }}
+                      placeholder="Add response note, dispatch timeline, or partial qty..."
+                      value={noteValue}
+                      onChange={(e) =>
+                        setNotes((prev) => ({ ...prev, [order.id]: e.target.value }))
+                      }
+                    />
+                  )}
                 </div>
               )}
 
-              {pkg && (
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, fontSize: 12.5, color: 'var(--fti-muted)' }}>
-                  {pkg.totalPieces != null && <span><strong>Total Pieces:</strong> {pkg.totalPieces}</span>}
-                  {pkg.totalWeightKg != null && <span><strong>Total Weight:</strong> {pkg.totalWeightKg} kg</span>}
-                  {pkg.totalMiniBoxes != null && <span><strong>Mini Boxes:</strong> {pkg.totalMiniBoxes}</span>}
-                  {pkg.totalMasterBoxes != null && <span><strong>Master Boxes:</strong> {pkg.totalMasterBoxes}</span>}
-                </div>
-              )}
-
-              <div style={{ borderTop: '1px solid var(--fti-line)', paddingTop: 12, display: 'grid', gap: 10 }}>
-                <input
-                  className="fti-input"
-                  placeholder="Add your response note (dispatch timeline, quote confirmation, stock readiness)..."
-                  value={noteValue}
-                  onChange={(e) => setNotes((prev) => ({ ...prev, [order.id]: e.target.value }))}
-                />
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+              {/* Action Buttons */}
+              {isVerified && (order.status === 'sent' || order.status === 'viewed') && (
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
                   <button
                     type="button"
                     disabled={busyId === order.id}
                     onClick={() => void respond(order, 'accepted')}
-                    className="fti-btn fti-btn-primary"
+                    className="fti-btn"
+                    style={{
+                      background: 'var(--fti-green)',
+                      color: '#FFFFFF',
+                      padding: '8px 10px',
+                      fontSize: 12.5,
+                    }}
                   >
-                    <CheckCircle2 size={15} />
-                    Accept Order
+                    <Check size={14} />
+                    Accept
                   </button>
                   <button
                     type="button"
                     disabled={busyId === order.id}
                     onClick={() => void respond(order, 'quoted')}
                     className="fti-btn fti-btn-secondary"
+                    style={{ padding: '8px 8px', fontSize: 12.5 }}
                   >
-                    <Send size={15} />
-                    Send Quote Note
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busyId === order.id}
-                    onClick={() => void respond(order, 'dispatched')}
-                    className="fti-btn fti-btn-secondary"
-                  >
-                    <Truck size={15} />
-                    Mark Dispatched
+                    Partial Accept
                   </button>
                   <button
                     type="button"
                     disabled={busyId === order.id}
                     onClick={() => void respond(order, 'declined')}
                     className="fti-btn fti-btn-secondary"
-                    style={{ color: 'var(--fti-red)' }}
+                    style={{
+                      padding: '8px 10px',
+                      fontSize: 12.5,
+                      color: 'var(--fti-red)',
+                      borderColor: 'var(--fti-red-border)',
+                    }}
                   >
-                    <XCircle size={15} />
-                    Decline
+                    Reject
                   </button>
                 </div>
-              </div>
+              )}
+
+              {isVerified && (order.status === 'accepted' || order.status === 'quoted') && (
+                <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                  <button
+                    type="button"
+                    disabled={busyId === order.id}
+                    onClick={() => void respond(order, 'dispatched')}
+                    className="fti-btn fti-btn-primary"
+                    style={{ padding: '8px 14px', fontSize: 12.5 }}
+                  >
+                    <Truck size={14} />
+                    Mark Dispatched
+                  </button>
+                </div>
+              )}
             </div>
           );
         })
