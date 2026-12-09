@@ -892,13 +892,22 @@ export function AuthView({
       >
         <div style={{ maxWidth: 680, margin: '0 auto', display: 'grid', gap: 6 }}>
           <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--fti-ink)' }}>
-            FTI Steels Partner Portal — Industrial Steel &amp; Fastener Supplier Network
+            FTI Steels Partner Portal — FieldFast Tech International (FTI)
           </div>
           <p style={{ margin: 0, fontSize: 12, color: 'var(--fti-muted)', lineHeight: 1.55 }}>
             Partner with FTI Steels to supply Mild Steel, Carbon Steel, Alloy Steel, and Stainless Steel
             (SS 304 / SS 316) fasteners including Hex Bolts, Hex Nuts, Allen Screws, Washers, and
             Threaded Rods across India.
           </p>
+          <div style={{ fontSize: 12, color: 'var(--fti-muted)' }}>
+            Official supplier &amp; stockist portal of{' '}
+            <a
+              href="https://ftisteels.com/"
+              style={{ color: 'var(--fti-blue)', fontWeight: 700, textDecoration: 'underline' }}
+            >
+              FieldFast Tech International (FTI Steels) — ftisteels.com
+            </a>
+          </div>
         </div>
       </footer>
     </div>
