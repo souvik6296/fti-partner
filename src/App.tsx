@@ -1,23 +1,24 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  AlertTriangle,
   Bell,
   Box,
   CheckCircle2,
   Clock,
+  Crown,
+  Eye,
   FileSpreadsheet,
   Home,
-  Layers,
   LogOut,
   Package,
+  PhoneCall,
   Plus,
   ShoppingCart,
   User,
 } from 'lucide-react';
 import { supabase } from './lib/supabase';
 import { partnerApi } from './lib/api';
-import type { PartnerListing } from './lib/types';
+import { isBusinessPaidActive, type PartnerListing } from './lib/types';
 import { AuthView } from './components/AuthView';
 import { ListingFormSection } from './components/ListingFormSection';
 import { InventorySection } from './components/InventorySection';
@@ -60,6 +61,7 @@ export function App() {
     null;
 
   const isVerified = business?.verification_status === 'verified';
+  const isPaidPartner = isBusinessPaidActive(business);
 
   const listingsQuery = useQuery({
     queryKey: ['partner-listings', session?.user.id],
@@ -150,8 +152,9 @@ export function App() {
   }
 
   const listings = listingsQuery.data ?? [];
-  const lowStockListings = listings.filter((l) => Number(l.quantity) < LOW_STOCK_THRESHOLD);
-  const totalActiveUnits = listings.reduce((sum, l) => sum + (Number(l.quantity) || 0), 0);
+  const lowStockListings = listings.filter((l) => l.in_stock !== false && Number(l.quantity) < LOW_STOCK_THRESHOLD);
+  const totalMartViews = listings.reduce((sum, l) => sum + (Number(l.view_count) || 0), 0);
+  const totalContactClicks = listings.reduce((sum, l) => sum + (Number(l.contact_click_count) || 0), 0);
 
   const forwardedOrders = ordersQuery.data ?? [];
   const pendingOrdersCount = forwardedOrders.filter(
@@ -171,6 +174,11 @@ export function App() {
       setEditingItem(null);
       setShowAddForm(false);
     }
+    void queryClient.invalidateQueries({ queryKey: ['partner-listings'] });
+  }
+
+  async function handleToggleStock(item: PartnerListing) {
+    await partnerApi.toggleStock(item.id, !(item.in_stock !== false));
     void queryClient.invalidateQueries({ queryKey: ['partner-listings'] });
   }
 
@@ -363,17 +371,48 @@ export function App() {
                 </div>
               </div>
 
-              {isVerified ? (
-                <span className="fti-badge fti-badge-green" style={{ padding: '6px 12px', fontSize: 12.5 }}>
-                  <CheckCircle2 size={14} />
-                  Verified Partner
-                </span>
-              ) : (
-                <span className="fti-badge fti-badge-amber" style={{ padding: '6px 12px', fontSize: 12.5 }}>
-                  <Clock size={14} />
-                  Under Process
-                </span>
-              )}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                {isPaidPartner ? (
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('profile')}
+                    className="fti-badge"
+                    style={{
+                      background: '#FEF3C7',
+                      color: '#92400E',
+                      border: '1px solid rgba(217,119,6,0.35)',
+                      padding: '6px 12px',
+                      fontSize: 12.5,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <Crown size={14} />
+                    Priority Paid Partner
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('profile')}
+                    className="fti-badge fti-badge-blue"
+                    style={{ padding: '6px 12px', fontSize: 12.5, cursor: 'pointer' }}
+                  >
+                    <Crown size={13} />
+                    Free Plan · Upgrade
+                  </button>
+                )}
+
+                {isVerified ? (
+                  <span className="fti-badge fti-badge-green" style={{ padding: '6px 12px', fontSize: 12.5 }}>
+                    <CheckCircle2 size={14} />
+                    Verified Partner
+                  </span>
+                ) : (
+                  <span className="fti-badge fti-badge-amber" style={{ padding: '6px 12px', fontSize: 12.5 }}>
+                    <Clock size={14} />
+                    Under Process
+                  </span>
+                )}
+              </div>
             </section>
 
             {/* Navy Hero Banner */}
@@ -392,12 +431,14 @@ export function App() {
             >
               <div style={{ maxWidth: 460 }}>
                 <div style={{ fontSize: 19, fontWeight: 800, lineHeight: 1.3 }}>
-                  List Stock. Get Orders. Grow Your Business with FTI.
+                  List Multi-Category Stock. Reach Buyers on FTI Mart.
                 </div>
                 <div style={{ fontSize: 13, color: '#CBD5E1', marginTop: 6 }}>
-                  {isVerified
-                    ? 'Your partner account is verified. Publish fastener stock to receive direct orders.'
-                    : 'Your verification is currently under process. Inventory tools will unlock once approved.'}
+                  {isPaidPartner
+                    ? 'Priority Paid active — your direct Call & WhatsApp appear at the top of every in-stock category.'
+                    : isVerified
+                      ? 'List Fasteners, Tractor Parts, Rotavator Parts, Roofing Sheets, TMT Bars & Other Parts. Upgrade anytime for direct buyer contact & #1 priority.'
+                      : 'Your verification is currently under process. Inventory tools will unlock once approved.'}
                 </div>
                 {isVerified && (
                   <div style={{ display: 'flex', gap: 8, marginTop: 14, flexWrap: 'wrap' }}>
@@ -408,7 +449,7 @@ export function App() {
                       style={{ padding: '8px 14px', fontSize: 13 }}
                     >
                       <Plus size={15} />
-                      Add / Edit Inventory
+                      Add Product
                     </button>
                     <button
                       type="button"
@@ -428,6 +469,22 @@ export function App() {
                       <FileSpreadsheet size={15} />
                       Bulk Excel Upload
                     </button>
+                    {!isPaidPartner && (
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('profile')}
+                        className="fti-btn"
+                        style={{
+                          padding: '8px 14px',
+                          fontSize: 13,
+                          background: '#FCD34D',
+                          color: '#78350F',
+                        }}
+                      >
+                        <Crown size={15} />
+                        Upgrade to Priority
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
@@ -504,12 +561,12 @@ export function App() {
                     flexShrink: 0,
                   }}
                 >
-                  <Layers size={20} color="var(--fti-green)" />
+                  <Eye size={20} color="var(--fti-green)" />
                 </div>
                 <div>
-                  <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--fti-muted)' }}>Active Stock</div>
+                  <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--fti-muted)' }}>Mart Views</div>
                   <div style={{ fontSize: 20, fontWeight: 800, color: 'var(--fti-ink)' }}>
-                    {totalActiveUnits.toLocaleString('en-IN')}
+                    {totalMartViews.toLocaleString('en-IN')}
                   </div>
                 </div>
               </div>
@@ -520,18 +577,20 @@ export function App() {
                     width: 40,
                     height: 40,
                     borderRadius: 10,
-                    background: 'var(--fti-red-light)',
+                    background: isPaidPartner ? '#FEF3C7' : '#F1F5F9',
                     display: 'grid',
                     placeItems: 'center',
                     flexShrink: 0,
                   }}
                 >
-                  <AlertTriangle size={20} color="var(--fti-red)" />
+                  <PhoneCall size={20} color={isPaidPartner ? '#B45309' : '#64748B'} />
                 </div>
                 <div>
-                  <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--fti-muted)' }}>Low Stock</div>
-                  <div style={{ fontSize: 20, fontWeight: 800, color: 'var(--fti-red)' }}>
-                    {lowStockListings.length}
+                  <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--fti-muted)' }}>
+                    {isPaidPartner ? 'Contact Clicks' : 'Direct Contact'}
+                  </div>
+                  <div style={{ fontSize: isPaidPartner ? 20 : 13.5, fontWeight: 800, color: isPaidPartner ? 'var(--fti-ink)' : 'var(--fti-muted)' }}>
+                    {isPaidPartner ? totalContactClicks.toLocaleString('en-IN') : 'Paid Plan'}
                   </div>
                 </div>
               </div>
@@ -673,6 +732,7 @@ export function App() {
             {isVerified && showAddForm ? (
               <ListingFormSection
                 businessId={business.id}
+                isPaidPartner={isPaidPartner}
                 defaultLocation={defaultLocation}
                 editingItem={editingItem}
                 onCancelEdit={() => {
@@ -684,6 +744,10 @@ export function App() {
                   setShowAddForm(false);
                   void queryClient.invalidateQueries({ queryKey: ['partner-listings'] });
                 }}
+                onOpenUpgrade={() => {
+                  setShowAddForm(false);
+                  setActiveTab('profile');
+                }}
               />
             ) : (
               <InventorySection
@@ -691,6 +755,7 @@ export function App() {
                 listings={listings}
                 loading={listingsQuery.isPending}
                 isVerified={isVerified}
+                isPaidPartner={isPaidPartner}
                 initialFilter={inventoryFilter}
                 initialShowBulk={showBulkUpload}
                 onAddNew={openAddInventory}
@@ -699,6 +764,7 @@ export function App() {
                   setShowAddForm(true);
                 }}
                 onWithdrawItem={handleWithdraw}
+                onToggleStock={handleToggleStock}
                 onBulkUploaded={() => {
                   void queryClient.invalidateQueries({ queryKey: ['partner-listings'] });
                 }}

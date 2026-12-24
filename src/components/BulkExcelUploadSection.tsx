@@ -1,23 +1,35 @@
 import { useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
 import {
+  AlertTriangle,
   CheckCircle2,
   Download,
   FileSpreadsheet,
   Upload,
-  AlertTriangle,
 } from 'lucide-react';
 import { partnerApi } from '../lib/api';
-import type { FastenerDetails } from '../lib/types';
+import { normalizeCategoryInput } from '../lib/categories';
+import type { ListingUom, UpsertListingPayload } from '../lib/types';
 
 interface BulkExcelUploadSectionProps {
   businessId: string;
   onUploaded: () => void;
 }
 
-type ParsedRow = FastenerDetails & { notes: string; rowNumber: number };
+type ParsedRow = UpsertListingPayload & { rowNumber: number };
 
-const VALID_UOMS = new Set(['kg', 'tonne', 'piece', 'metre']);
+const VALID_UOMS = new Set<ListingUom>([
+  'kg',
+  'tonne',
+  'piece',
+  'metre',
+  'set',
+  'kit',
+  'pair',
+  'box',
+  'sheet',
+  'bundle',
+]);
 
 function normalizeHeader(h: string): string {
   return h.toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -48,27 +60,31 @@ export function BulkExcelUploadSection({
 
   function handleDownloadFormat() {
     const headers = [
+      'Category (fastener/tractor_part/rotavator_part/roofing_sheet/tmt_bar/other)',
       'Item Name',
+      'Brand / Make',
       'Thread (FT/HT)',
-      'Size',
+      'Size / Dimension',
       'Material',
       'Grade',
-      'Stamp',
-      'Finish',
-      'Standard',
+      'Stamp / Family',
+      'Finish / Color',
+      'Standard / Part Number',
       'Quantity',
-      'UOM (kg/tonne/piece/metre)',
+      'UOM (piece/kg/tonne/metre/set/kit/pair/box/sheet/bundle)',
       'Rate (INR)',
       'Notes',
     ];
     const sampleRows = [
       [
+        'fastener',
         'Hex Head Bolt',
+        'FTI',
         'FT',
         'M12 x 50 mm',
         'Carbon Steel',
         '8.8',
-        'FTI',
+        'Bolts',
         'Zinc Plated',
         'DIN 933',
         1500,
@@ -77,38 +93,58 @@ export function BulkExcelUploadSection({
         'Packed in 25kg bags',
       ],
       [
-        'Hex Nut',
-        'FT',
-        'M16',
-        'Carbon Steel',
-        '8',
+        'tractor_part',
+        'Clutch Plate Assembly',
+        'Valeo',
+        '',
+        '12 inch',
+        'Forged Steel',
+        'OEM Grade',
+        'Clutch & Transmission',
+        '',
+        '006002451B1',
+        40,
+        'set',
+        1850,
+        'Compatible with Mahindra 575 DI',
+      ],
+      [
+        'rotavator_part',
+        'L-Type Rotavator Blade',
+        'Shaktiman',
+        '',
+        '7 mm',
+        'Boron Steel',
         'Standard',
-        'Hot Dip Galvanized',
-        'DIN 934',
-        800,
-        'kg',
-        88,
-        'Ready stock',
+        'Blades',
+        '',
+        'RT-BL-07',
+        500,
+        'piece',
+        145,
+        'Fits Shaktiman & Fieldking',
       ],
     ];
     const ws = XLSX.utils.aoa_to_sheet([headers, ...sampleRows]);
     ws['!cols'] = [
-      { wch: 20 },
-      { wch: 15 },
-      { wch: 16 },
-      { wch: 16 },
-      { wch: 10 },
+      { wch: 24 },
+      { wch: 22 },
       { wch: 14 },
+      { wch: 14 },
+      { wch: 16 },
+      { wch: 16 },
+      { wch: 12 },
       { wch: 18 },
       { wch: 16 },
+      { wch: 18 },
+      { wch: 10 },
+      { wch: 14 },
       { wch: 12 },
-      { wch: 24 },
-      { wch: 12 },
-      { wch: 26 },
+      { wch: 28 },
     ];
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'Fastener Stock');
-    XLSX.writeFile(wb, 'FTI-Fastener-Stock-Template.xlsx');
+    XLSX.utils.book_append_sheet(wb, ws, 'Partner Inventory');
+    XLSX.writeFile(wb, 'FTI-Partner-Mart-Template.xlsx');
   }
 
   async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
@@ -130,7 +166,7 @@ export function BulkExcelUploadSection({
         { defval: '' },
       );
       if (rawRows.length === 0) {
-        throw new Error('The Excel sheet is empty. Add at least one fastener row.');
+        throw new Error('The Excel sheet is empty. Add at least one product row.');
       }
 
       const parsed: ParsedRow[] = [];
@@ -138,53 +174,68 @@ export function BulkExcelUploadSection({
 
       rawRows.forEach((raw, idx) => {
         const rowNumber = idx + 2;
-        const item_name = getField(raw, ['itemname', 'fastenername', 'item', 'materialname']);
+        const rawCat = getField(raw, ['category', 'cat']);
+        const category = normalizeCategoryInput(rawCat);
+        const item_name = getField(raw, ['itemname', 'productname', 'fastenername', 'item', 'materialname']);
+        const brand = getField(raw, ['brand', 'make']);
         const threadRaw = getField(raw, ['threadftht', 'thread']).toUpperCase();
         const thread: 'FT' | 'HT' = threadRaw === 'HT' ? 'HT' : 'FT';
-        const size = getField(raw, ['size', 'dimension']);
+        const size = getField(raw, ['sizedimension', 'size', 'dimension']);
         const material = getField(raw, ['material']) || 'Carbon Steel';
         const grade = getField(raw, ['grade']);
-        const stamp = getField(raw, ['stamp', 'headstamp', 'brand']) || 'Standard';
-        const finish = getField(raw, ['finish', 'surfacefinish', 'coating']);
-        const standard = getField(raw, ['standard', 'din', 'is']);
+        const stamp = getField(raw, ['stampfamily', 'stamp', 'headstamp', 'family']) || 'Standard';
+        const finish = getField(raw, ['finishcolor', 'finish', 'surfacefinish', 'coating']);
+        const standard = getField(raw, ['standardpartnumber', 'standard', 'din', 'is', 'partnumber']);
         const quantity = getField(raw, ['quantity', 'qty', 'availablequantity']);
-        const uomRaw = getField(raw, ['uomkgtonnepiecem', 'uom', 'unit']).toLowerCase();
-        const uom = (VALID_UOMS.has(uomRaw) ? uomRaw : '') as FastenerDetails['uom'] | '';
+        const uomRaw = getField(raw, ['uom', 'unit']).toLowerCase() as ListingUom;
+        const uom = VALID_UOMS.has(uomRaw) ? uomRaw : null;
         const rate = getField(raw, ['rateinr', 'rate', 'price', 'askingprice']);
         const notes = getField(raw, ['notes', 'note', 'remarks']);
 
         const rowIssues: string[] = [];
+        if (!category) {
+          rowIssues.push('Raw steel materials are not allowed');
+        }
         if (item_name.length < 2) rowIssues.push('Item Name missing');
-        if (threadRaw && threadRaw !== 'FT' && threadRaw !== 'HT') rowIssues.push('Thread must be FT or HT');
-        if (!size) rowIssues.push('Size missing');
-        if (!grade) rowIssues.push('Grade missing');
-        if (!finish) rowIssues.push('Finish missing');
-        if (!standard) rowIssues.push('Standard missing');
+        if (category === 'fastener') {
+          if (threadRaw && threadRaw !== 'FT' && threadRaw !== 'HT') rowIssues.push('Thread must be FT or HT');
+          if (!size) rowIssues.push('Size missing');
+          if (!grade) rowIssues.push('Grade missing');
+          if (!finish) rowIssues.push('Finish missing');
+          if (!standard) rowIssues.push('Standard missing');
+        }
         if (!quantity || Number(quantity) <= 0 || Number.isNaN(Number(quantity))) {
           rowIssues.push('Positive Quantity required');
         }
-        if (!uom) rowIssues.push('UOM must be kg, tonne, piece, or metre');
+        if (!uom) rowIssues.push('Valid UOM required');
         if (!rate || Number(rate) <= 0 || Number.isNaN(Number(rate))) {
           rowIssues.push('Positive Rate required');
         }
 
-        if (rowIssues.length > 0) {
+        if (rowIssues.length > 0 || !category || !uom) {
           errors.push(`Row ${rowNumber}: ${rowIssues.join(', ')}`);
         } else {
           parsed.push({
             rowNumber,
+            category,
             item_name,
-            thread,
-            size,
-            material,
-            grade,
-            stamp,
-            finish,
-            standard,
+            in_stock: true,
+            uom,
             quantity,
-            uom: uom as FastenerDetails['uom'],
             rate,
             notes,
+            ...(category === 'fastener'
+              ? { thread, size, material, grade, stamp, finish, standard }
+              : {}),
+            product_details: {
+              brand: brand || undefined,
+              size: size || undefined,
+              material: material || undefined,
+              grade: grade || undefined,
+              sub_category: stamp !== 'Standard' ? stamp : undefined,
+              part_number: standard || undefined,
+              coating_color: finish || undefined,
+            },
           });
         }
       });
@@ -211,20 +262,8 @@ export function BulkExcelUploadSection({
     for (const row of validRows) {
       setProgress(`Uploading ${uploaded + 1} of ${validRows.length}...`);
       try {
-        await partnerApi.upsertListing(null, businessId, {
-          item_name: row.item_name,
-          thread: row.thread,
-          size: row.size,
-          material: row.material,
-          grade: row.grade,
-          stamp: row.stamp,
-          finish: row.finish,
-          standard: row.standard,
-          uom: row.uom,
-          quantity: row.quantity,
-          rate: row.rate,
-          notes: row.notes,
-        });
+        const { rowNumber: _, ...payload } = row;
+        await partnerApi.upsertListing(null, businessId, payload);
         uploaded += 1;
       } catch (err) {
         failed.push(
@@ -237,7 +276,7 @@ export function BulkExcelUploadSection({
     setProgress('');
     if (uploaded > 0) {
       setResultMsg(
-        `Successfully added ${uploaded} fastener listing${uploaded === 1 ? '' : 's'} to your inventory.`,
+        `Successfully added ${uploaded} product listing${uploaded === 1 ? '' : 's'} to FTI Partner Mart.`,
       );
       setValidRows([]);
       onUploaded();
@@ -278,10 +317,10 @@ export function BulkExcelUploadSection({
             }}
           >
             <FileSpreadsheet size={20} color="var(--fti-blue)" />
-            Bulk Upload Fastener Stock via Excel
+            Bulk Upload Inventory via Excel
           </h3>
           <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--fti-muted)' }}>
-            Download the FTI Excel format, fill in your fastener rows, and upload in bulk.
+            Supports Fasteners, Tractor Parts, Rotavator Parts, Roofing Sheet, TMT Bar &amp; Other Parts (existing fastener sheets also work).
           </p>
         </div>
 
@@ -292,7 +331,7 @@ export function BulkExcelUploadSection({
             className="fti-btn fti-btn-secondary"
           >
             <Download size={15} />
-            Download Excel Format
+            Download Template
           </button>
 
           <label className="fti-btn fti-btn-primary" style={{ cursor: 'pointer' }}>
@@ -365,9 +404,7 @@ export function BulkExcelUploadSection({
           {rowErrors.slice(0, 6).map((err, i) => (
             <div key={i}>{err}</div>
           ))}
-          {rowErrors.length > 6 && (
-            <div>…and {rowErrors.length - 6} more row issues.</div>
-          )}
+          {rowErrors.length > 6 && <div>…and {rowErrors.length - 6} more row issues.</div>}
         </div>
       )}
 
@@ -384,7 +421,7 @@ export function BulkExcelUploadSection({
           >
             <div style={{ fontSize: 13.5, fontWeight: 700 }}>
               Ready from <span style={{ color: 'var(--fti-blue)' }}>{fileName}</span>:{' '}
-              {validRows.length} valid fastener item{validRows.length === 1 ? '' : 's'}
+              {validRows.length} valid item{validRows.length === 1 ? '' : 's'}
             </div>
             <button
               type="button"
@@ -393,7 +430,7 @@ export function BulkExcelUploadSection({
               className="fti-btn fti-btn-brand"
             >
               <Upload size={15} />
-              {busy ? progress : `Publish ${validRows.length} Items to Inventory`}
+              {busy ? progress : `Publish ${validRows.length} Items`}
             </button>
           </div>
 
@@ -402,9 +439,8 @@ export function BulkExcelUploadSection({
               <thead>
                 <tr style={{ background: 'var(--fti-bg)', textAlign: 'left', borderBottom: '1px solid var(--fti-line)' }}>
                   <th style={{ padding: '7px 10px' }}>Row</th>
+                  <th style={{ padding: '7px 10px' }}>Category</th>
                   <th style={{ padding: '7px 10px' }}>Item</th>
-                  <th style={{ padding: '7px 10px' }}>Thread / Size</th>
-                  <th style={{ padding: '7px 10px' }}>Grade / Finish</th>
                   <th style={{ padding: '7px 10px' }}>Qty</th>
                   <th style={{ padding: '7px 10px' }}>Rate</th>
                 </tr>
@@ -413,9 +449,8 @@ export function BulkExcelUploadSection({
                 {validRows.map((row) => (
                   <tr key={row.rowNumber} style={{ borderBottom: '1px solid var(--fti-line)' }}>
                     <td style={{ padding: '7px 10px', color: 'var(--fti-muted)' }}>#{row.rowNumber}</td>
+                    <td style={{ padding: '7px 10px', textTransform: 'capitalize' }}>{row.category.replace('_', ' ')}</td>
                     <td style={{ padding: '7px 10px', fontWeight: 600 }}>{row.item_name}</td>
-                    <td style={{ padding: '7px 10px' }}>{row.thread} · {row.size}</td>
-                    <td style={{ padding: '7px 10px' }}>{row.grade} · {row.finish}</td>
                     <td style={{ padding: '7px 10px', fontWeight: 600 }}>{row.quantity} {row.uom}</td>
                     <td style={{ padding: '7px 10px', fontWeight: 600 }}>₹{row.rate}</td>
                   </tr>
