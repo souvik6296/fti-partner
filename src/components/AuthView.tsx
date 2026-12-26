@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   ArrowLeft,
@@ -33,6 +33,7 @@ import { PlanComparisonCards } from './PlanComparisonCards';
 interface AuthViewProps {
   needsBusinessSetup?: boolean;
   initialPhone?: string;
+  initialName?: string;
   onSuccess: () => void;
 }
 
@@ -97,15 +98,31 @@ function normalizeIndianPhone(raw: string): string {
   return raw.replace(/[\s()-]/g, '');
 }
 
+function readInitialAuthParams(): {
+  mode: 'register' | 'login';
+  loginMethod: 'otp' | 'password';
+} {
+  if (typeof window === 'undefined') return { mode: 'login', loginMethod: 'otp' };
+  const params = new URLSearchParams(window.location.search);
+  const raw = (params.get('mode') ?? '').trim().toLowerCase();
+  if (raw === 'register' || raw === 'signup') return { mode: 'register', loginMethod: 'otp' };
+  if (raw === 'email' || raw === 'password') return { mode: 'login', loginMethod: 'password' };
+  return { mode: 'login', loginMethod: 'otp' };
+}
+
 export function AuthView({
   needsBusinessSetup = false,
   initialPhone = '',
+  initialName = '',
   onSuccess,
 }: AuthViewProps) {
+  const initialParams = readInitialAuthParams();
   const [mode, setMode] = useState<'register' | 'login'>(
-    needsBusinessSetup ? 'register' : 'login',
+    needsBusinessSetup ? 'register' : initialParams.mode,
   );
-  const [loginMethod, setLoginMethod] = useState<'otp' | 'password'>('otp');
+  const [loginMethod, setLoginMethod] = useState<'otp' | 'password'>(
+    initialParams.loginMethod,
+  );
 
   // Wizard step state (skip step 0 when phone is already authenticated)
   const [step, setStep] = useState<number>(needsBusinessSetup ? 1 : 0);
@@ -127,8 +144,16 @@ export function AuthView({
   const [phoneInput, setPhoneInput] = useState(initialPhone);
   const [otpSent, setOtpSent] = useState(false);
   const [otpCode, setOtpCode] = useState('');
+  const [resendUntil, setResendUntil] = useState(0);
+  const [nowTs, setNowTs] = useState(() => Date.now());
   const [phoneVerified, setPhoneVerified] = useState(needsBusinessSetup);
   const otpRefs = useRef<Array<HTMLInputElement | null>>([]);
+  useEffect(() => {
+    if (!resendUntil) return;
+    const timer = window.setInterval(() => setNowTs(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [resendUntil]);
+  const resendSeconds = Math.max(0, Math.ceil((resendUntil - nowTs) / 1000));
 
   // Email/Password login state
   const [email, setEmail] = useState('');
@@ -136,7 +161,7 @@ export function AuthView({
 
   // Business registration state
   const [legalName, setLegalName] = useState('');
-  const [fullName, setFullName] = useState('');
+  const [fullName, setFullName] = useState(initialName);
   const [customerType, setCustomerType] = useState<BusinessType>('distributor');
   const [gstin, setGstin] = useState('');
   const [pan, setPan] = useState('');
@@ -218,13 +243,17 @@ export function AuthView({
       showError('Enter a valid 10-digit Indian mobile number (e.g. 9876543210).');
       return;
     }
+    if (resendSeconds > 0) {
+      showError(`Please wait ${resendSeconds}s before requesting another code.`);
+      return;
+    }
     setBusy(true);
     try {
       const { error: otpErr } = await supabase.auth.signInWithOtp({
         phone: normalized,
         options: {
           channel: 'sms',
-          shouldCreateUser: true,
+          shouldCreateUser: mode === 'register',
         },
       });
       if (otpErr) {
@@ -237,7 +266,10 @@ export function AuthView({
       setPhoneInput(normalized);
       setOtpCode('');
       setOtpSent(true);
-      setInfo(`6-digit verification code sent to ${normalized}.`);
+      const sentAt = Date.now();
+      setNowTs(sentAt);
+      setResendUntil(sentAt + 60_000);
+      setInfo(`6-digit WhatsApp verification code sent to ${normalized}.`);
       setTimeout(() => otpRefs.current[0]?.focus(), 80);
     } catch (err) {
       showError(err instanceof Error ? err.message : 'Unable to send OTP.');
@@ -723,12 +755,14 @@ export function AuthView({
                 }}
               >
                 <Phone size={14} />
-                Mobile OTP
+                Login with OTP
               </button>
               <button
                 type="button"
                 onClick={() => {
                   setLoginMethod('password');
+                  setOtpSent(false);
+                  setOtpCode('');
                   setError('');
                 }}
                 className="fti-btn"
@@ -742,7 +776,7 @@ export function AuthView({
                 }}
               >
                 <Mail size={14} />
-                Email &amp; Password
+                Login with Email
               </button>
             </div>
 
@@ -756,7 +790,7 @@ export function AuthView({
                 style={{ display: 'grid', gap: 12 }}
               >
                 <div>
-                  <label className="fti-label">Mobile Number *</label>
+                  <label className="fti-label">WhatsApp Mobile Number *</label>
                   <div style={{ display: 'flex', gap: 8 }}>
                     <div style={{ position: 'relative', flex: 1 }}>
                       <Phone size={16} color="#64748B" style={{ position: 'absolute', left: 12, top: 12 }} />
@@ -770,12 +804,12 @@ export function AuthView({
                     </div>
                     <button
                       type="button"
-                      disabled={busy}
+                      disabled={busy || resendSeconds > 0}
                       onClick={() => void handleSendOtp()}
                       className="fti-btn fti-btn-primary"
                       style={{ padding: '10px 14px', whiteSpace: 'nowrap' }}
                     >
-                      {otpSent ? 'Resend' : 'Get OTP'}
+                      {resendSeconds > 0 ? `Resend (${resendSeconds}s)` : otpSent ? 'Resend' : 'Send OTP'}
                     </button>
                   </div>
                 </div>

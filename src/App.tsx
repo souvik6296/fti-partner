@@ -143,6 +143,7 @@ export function App() {
       <AuthView
         needsBusinessSetup
         initialPhone={verifiedPhone}
+        initialName={identityQuery.data?.profile?.full_name || ''}
         onSuccess={() => {
           void queryClient.invalidateQueries({ queryKey: ['session'] });
           void queryClient.invalidateQueries({ queryKey: ['identity'] });
